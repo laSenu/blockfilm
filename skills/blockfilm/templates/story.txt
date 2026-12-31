@@ -1,0 +1,9 @@
+# One line = one speaker. NARRATOR speaks off screen, every other name must be in the cast of scene.lua.
+# (pause 0.8) before a line makes a longer silence.   @voice max = am_puck 1.1   chooses a computer voice and its speed.
+NARRATOR: In this town, nobody opens the door after midnight.
+NARRATOR: Max did not know that. Max was new here.
+(pause 0.5)
+zoe: You did lock the door, right?
+max: Which door?
+(pause 0.7)
+NARRATOR: That is when something knocked.
