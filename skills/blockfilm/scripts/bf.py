@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""BlockFilm - make narrated Roblox videos. Run every command inside your video folder (or pass --dir FOLDER).
+"""BlockFilm - make narrated Roblox videos in Roblox Studio or Blender. Run every command inside your video folder (or pass --dir FOLDER).
 
-  setup                 check this computer, copy the models/faces/skies into Studio, optional voice install (--voice)
-  new NAME              make a video folder with story.txt and scene.lua
+  setup                 check this computer and say what is missing. After the user's yes: setup --install [--voice] [--engine studio|blender|both]
+  new NAME [--blender]  make a video folder with story.txt and scene.lua (Roblox Studio) or scene.py (Blender). All commands below work in both
+  blend                 (Blender) saves NAME.blend: every shot a real camera, every cut a marker, everything keyed, to go on by hand
   me [key=value ...]    what this user likes (kept for all videos): me format=9:16 voice=own
   voice                 one sound file per line of story.txt + word times -> plan.json   (own files in voice/ are never overwritten)
   sheet [t1 t2 ...]     load the scene, check every camera, write sheet.jpg (3 pictures per shot, or the seconds you name)
@@ -24,7 +25,7 @@ import hashlib, glob, sys, os, json, re, shutil, subprocess, time, math, argpars
 sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
-CFGF = os.path.join(os.path.expanduser("~"), ".blockfilm", "config.json"); CFG = json.load(open(CFGF)) if os.path.exists(CFGF) else {}
+import pc, blend; pc.paths(); CFGF = os.path.join(os.path.expanduser("~"), ".blockfilm", "config.json"); CFG = json.load(open(CFGF)) if os.path.exists(CFGF) else {}
 FPS = 30; VOICES = dict(NARRATOR="am_michael", boy="am_puck", girl="af_heart", kid="af_nova", man="am_onyx", woman="bf_emma")
 def save_cfg(): os.makedirs(os.path.dirname(CFGF), exist_ok=True); json.dump(CFG, open(CFGF, "w"), indent=1)
 def studio():
@@ -59,17 +60,9 @@ def assets(quiet=False):
                 if not os.path.exists(b) or os.path.getsize(a) != os.path.getsize(b) or os.path.getmtime(a) > os.path.getmtime(b) + 1: os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copy2(a, b); n += 1
         if n or not quiet: print(f"assets: {n} new files -> {z}")
 def setup():
-    ok = True
-    for m, p in (("numpy", "numpy"), ("PIL", "pillow"), ("scipy", "scipy")):
-        try: __import__(m); print("ok   ", p)
-        except ImportError: ok = False; print("MISSING", p, "->  pip install", p)
-    for x in ("ffmpeg", "ffprobe"): f = shutil.which(x); print("ok   " if f else "MISSING", x, "" if f else "-> Windows: winget install Gyan.FFmpeg   Mac: brew install ffmpeg"); ok &= bool(f)
-    if A.voice_python: CFG["voice_python"] = A.voice_python; save_cfg()
-    if A.model_dir: CFG["model_dir"] = A.model_dir; save_cfg()
-    if A.voice: install_voice()
-    print("ok    computer voices" if CFG.get("voice_python") else "note  no computer voices installed. Either record the lines yourself (voice/1.mp3, 2.mp3 ...) or: bf.py setup --voice (about 700 MB)")
-    if not ok: sys.exit("Install what is missing, then run setup again.")
-    assets(); s = studio(); print("ok    Studio place:", s.name); print("ok    models load:", s.lua('local a=game:GetService("AssetService"):CreateEditableMeshAsync(Content.fromUri("rbxasset://blockfilm/mesh/Mug.mesh")) return #a:GetVertices().." vertices"')); print("SETUP DONE")
+    def st(): assets(); s = studio(); print("ok      Studio place:", s.name); print("ok      models load:", s.lua('local a=game:GetService("AssetService"):CreateEditableMeshAsync(Content.fromUri("rbxasset://blockfilm/mesh/Mug.mesh")) return #a:GetVertices().." vertices"'))
+    pc.setup(A, CFG, save_cfg, dict(voice=install_voice, studio=st))
+def scene(): return "scene.py" if blend.here() else "scene.lua"
 def install_voice():
     d = os.path.join(os.path.dirname(CFGF), "voice"); py = os.path.join(d, "Scripts" if os.name == "nt" else "bin", "python"); os.makedirs(d, exist_ok=True)
     subprocess.check_call([sys.executable, "-m", "venv", d]); subprocess.check_call([py, "-m", "pip", "install", "-q", "kokoro-onnx", "faster-whisper", "soundfile"]); import urllib.request
@@ -79,12 +72,12 @@ def install_voice():
     CFG.update(voice_python=py, model_dir=d); save_cfg(); print("ok    voices installed")
 # ---------------------------------------------------------------- story -> voice -> plan
 def new():
-    n = A.rest[0]; os.makedirs(os.path.join(n, "voice"), exist_ok=True)
-    for x in ("story.txt", "scene.lua"):
+    A.rest or sys.exit("new NAME"); n = A.rest[0]; bl = A.blender or A.engine == "blender" or not A.engine and pc.wanted(CFG, pc.look(CFG)[0])[0] == "blender"; sc = "scene.py" if bl else "scene.lua"; os.makedirs(os.path.join(n, "voice"), exist_ok=True)
+    for x in ("story.txt", sc):
         if not os.path.exists(os.path.join(n, x)): shutil.copy(os.path.join(ROOT, "templates", x), os.path.join(n, x))
     if not os.path.exists(os.path.join(n, "models")): shutil.copytree(os.path.join(ROOT, "templates", "models"), os.path.join(n, "models"))
     if not os.path.exists(os.path.join(n, "taste.md")): open(os.path.join(n, "taste.md"), "w", encoding="utf8").write("# Taste for this video\n\nsaved for all videos: " + json.dumps(CFG.get("me") or {}) + "\n\nloves:\nhates:\ncolours, light:\npace, humour:\ncharacters:\ndecisions:\n")
-    print("made", os.path.abspath(n), "- edit story.txt, models/, scene.lua. The contents only show how it works: build your own world for your own story")
+    print("made", os.path.abspath(n), f"for {'Blender' if bl else 'Roblox Studio'} - edit story.txt, models/, {sc}. The contents only show how it works: build your own world for your own story")
 def story():
     L = []; pause = .22; opt = {}
     for r in open("story.txt", encoding="utf8"):
@@ -150,16 +143,29 @@ def voice():
         if not len(q): sys.exit(f"{f} is silent")
         a, b = max(0, q[0] / 44100 - .04), min(len(x) / 44100, q[-1] / 44100 + .09); W, h = align(l["text"], w.get(f), a, b); zu += len(W); t += l["gap"]; o = t - a
         l.update(file=f, cut=[a, b], a=t, b=t + b - a, words=[dict(w=c["w"], a=round(c["a"] + o, 3), b=round(c["b"] + o, 3)) for c in W], heard=h); t = l["b"]
-    tl = re.search(r'\btail\s*=\s*([\d.]+)', open('scene.lua', encoding='utf8').read()) if os.path.exists('scene.lua') else None; P = dict(dur=round(t + (float(tl[1]) if tl else .7), 3), lines=L); json.dump(P, open("plan.json", "w"), indent=1)
+    tl = tail(); P = dict(dur=round(t + (float(tl[1]) if tl else .7), 3), lines=L); json.dump(P, open("plan.json", "w"), indent=1)
     for l in L: print(f"L{l['n']}  {l['a']:6.2f}-{l['b']:6.2f}  {l['who']:<9} {l['text']}" + ("" if not w or "error" in w or l["heard"] >= .7 * len(l["words"]) or len(l["words"]) < 4 else f"   <- only {l['heard']}/{len(l['words'])} words recognised, listen to it"))
     print(f"length {P['dur']:.1f} s   {zu / P['dur'] * 60:.0f} words/min   ->  plan.json")
+def tail(): return re.search(r"\btail\s*=\s*([\d.]+)", open(scene(), encoding="utf8").read()) if os.path.exists(scene()) else None
 def casttypes():
+    if blend.here(): return {m[1].lower(): m[2] for m in re.finditer(r"""["']?(\w+)["']?\s*[=:]\s*(?:dict\(|\{)[^{}()]*?["']?type["']?\s*[=:]\s*["'](\w+)["']""", open("scene.py", encoding="utf8").read())}
     if not os.path.exists("scene.lua"): return {}
     s = open("scene.lua", encoding="utf8").read(); T = {m[1].lower(): m[2] for m in re.finditer(r"(\w+)\s*=\s*\{[^{}]*?type\s*=\s*\"(\w+)\"", s)}; PLUS and T.update(PLUS.types(s)); return T
 # ---------------------------------------------------------------- scene
-def load():
-    tl = re.search(r"\btail\s*=\s*([\d.]+)", open("scene.lua", encoding="utf8").read())
+def timed():
+    tl = tail()
     if not os.path.exists("plan.json") or os.path.getmtime("plan.json") < os.path.getmtime("story.txt") or abs(json.load(open("plan.json"))["dur"] - json.load(open("plan.json"))["lines"][-1]["b"] - (float(tl[1]) if tl else .7)) > .01: voice()
+def klang(F):
+    from sound import SFX; bad = sorted({str(x) for q in F["sounds"] for x in (q.values() if isinstance(q, dict) else q) if isinstance(x, str) and x not in SFX and not glob.glob("sfx/" + x + "*")})
+    if bad: sys.exit("unknown sound: " + ", ".join(bad) + ". Sounds: " + ", ".join(sorted(SFX)) + "   (or put your own file into sfx/)")
+def bl(mode, **k):
+    """the same command, filmed by Blender"""
+    timed(); os.path.isdir("models") and built(); return blend.run(CFG, mode, **k)
+def pics(mode, times=()):
+    """-> film, pictures [(PIL image, seconds, label)]"""
+    from PIL import Image; import tempfile; d = tempfile.mkdtemp(prefix="blockfilm_"); F = bl(mode, times=list(times), dir=d); klang(F); r = [(Image.open(f"{d}/{i:05d}.jpg").convert("RGB"), t, l) for i, (t, l) in enumerate(F["looks"])]; shutil.rmtree(d, ignore_errors=True); return F, r
+def load():
+    timed()
     assets(True); boot(); s = studio(); sc = open("scene.lua", encoding="utf8").read()
     if os.path.isdir("art"):
         from studio import content_dir
@@ -178,14 +184,13 @@ def load():
     except RuntimeError as e: sys.exit("scene.lua: " + re.sub(r'^.*AssistantCommand:\d+: ', '', str(e), flags=re.S))
     F = json.loads(r); json.dump(F, open("film.json", "w"), indent=1); mus = s.lua('local m=_G.BF_FILM.music local o={} if type(m)=="string" then m={{0,m}} end for _,x in m or {{0,"tropic"}} do table.insert(o,{_G.BF.time(x[1]),x[2],x[3] or 1}) end return game:GetService("HttpService"):JSONEncode({music=o,captions=_G.BF_FILM.captions or {},filter=_G.BF_FILM.filter})')
     F.update(json.loads(mus)); json.dump(F, open("film.json", "w"), indent=1)
-    from sound import SFX; bad = sorted({str(x) for q in F["sounds"] for x in (q.values() if isinstance(q, dict) else q) if isinstance(x, str) and x not in SFX and not glob.glob("sfx/" + x + "*")})
-    if bad: sys.exit("unknown sound: " + ", ".join(bad) + ". Sounds: " + ", ".join(sorted(SFX)) + "   (or put your own file into sfx/)")
+    klang(F)
     s.lua('local c=game:GetService("ContentProvider") local l={} for _,f in _G.BF.act do for _,i in f.faces do table.insert(l,i) end for _,i in f.m:GetDescendants() do if i:IsA("Clothing") then table.insert(l,i) end end end pcall(function() c:PreloadAsync(l) end) return 1'); return F
-def models(s):
-    """builds models/*.py (only when changed) and puts them into Studio"""
+def built():
+    """builds models/*.py (only when changed)"""
     P = sorted(glob.glob("models/*.py"))
     if not P: return {}
-    import shape; from studio import content_dir; h = hashlib.md5(b"".join(open(p, "rb").read() for p in P + [os.path.join(HERE, "shape.py")])).hexdigest(); c = "models/_built"; f = c + "/index.json"
+    import shape; h = hashlib.md5(b"".join(open(p, "rb").read() for p in P + [os.path.join(HERE, "shape.py")])).hexdigest(); c = "models/_built"; f = c + "/index.json"
     J = json.load(open(f)) if os.path.exists(f) else {}
     if J.get("hash") != h:
         shutil.rmtree(c, ignore_errors=True); t0 = time.time()
@@ -193,6 +198,11 @@ def models(s):
         except Exception as e:
             import traceback; q = [x for x in traceback.extract_tb(e.__traceback__) if "models" in x.filename]; sys.exit(f"models: {type(e).__name__}: {e}" + (f"  ({os.path.basename(q[-1].filename)} line {q[-1].lineno}: {q[-1].line})" if q else ""))
         J = dict(hash=h, index=IX, info=info, seconds=round(time.time() - t0, 1)); json.dump(J, open(f, "w"))
+    return J
+def models(s):
+    """... and puts them into Studio"""
+    J = built(); from studio import content_dir; c = "models/_built"
+    if not J: return {}
     for d in content_dir():
         z = os.path.join(d, "blockfilm", "mesh")
         for x in glob.glob(c + "/*.mesh"):
@@ -200,10 +210,12 @@ def models(s):
     l = "{" + ",".join(f'["{n}"]=' + "{" + ",".join('{"%s",{%s},{%s}}' % (a, ",".join(map(str, g)), ",".join(map(str, m))) for a, g, m in v) + "}" for n, v in J["index"].items()) + "}"
     s.lua("for k,v in " + l + " do _G.BF.INDEX[k]=v end return 1"); return J
 def model():
-    s = studio(); boot(); J = models(s)
+    if blend.here(): J = built()
+    else: s = studio(); boot(); J = models(s)
     if not J: sys.exit("No models yet. Make a folder models/ with a file like tower.py:\n  from shape import *\n  m = Model('Tower')\n  m.box((0,2,0),(4,4,4),'#c8a070',r=.2)\nEverything it can do: scripts/shape.py")
     [print(x) for x in J["info"]]; w = [x.lower() for x in A.rest] or [""]; N = [n for n in J["index"] if any(x in n.lower() for x in w)] or list(J["index"]); shelf(N, "models.jpg")
 def world_look():
+    if blend.here(): return world_blend()
     from PIL import Image, ImageDraw; F = load(); s = studio(); N = [A.rest[0]] if A.rest else list(dict.fromkeys(S["place"] for S in F["shots"]))
     for k in N:
         S = next((S for S in F["shots"] if S["place"] == k), None)
@@ -219,6 +231,12 @@ def world_look():
         for i, b in enumerate(B): o.paste(b, (i % 3 * 620, i // 3 * 349)); dr.text((i % 3 * 620 + 6, i // 3 * 349 + 4), "from above" if i == 8 else f"{'from' if w else 'looking'} {i * 45} deg", fill="white")
         o.save(f"world_{k}.jpg", quality=88); print("look at", os.path.abspath(f"world_{k}.jpg"))
     world(F)
+def world_blend():
+    from PIL import Image, ImageDraw; F, B = pics("world", A.rest)
+    for k in dict.fromkeys(l for _, _, l in B):
+        o = Image.new("RGB", (1860, 1047)); dr = ImageDraw.Draw(o)
+        for i, b in enumerate([b for b, _, l in B if l == k]): o.paste(b.resize((620, 349)), (i % 3 * 620, i // 3 * 349)); dr.text((i % 3 * 620 + 6, i // 3 * 349 + 4), "from above" if i == 8 else f"{i * 45} deg", fill="white")
+        o.save(f"world_{k}.jpg", quality=88); print("look at", os.path.abspath(f"world_{k}.jpg"))
 def size(F): return (1920, 1080) if F["format"] == "16:9" else (1080, 1920)
 def snap(F, t, wait=0):
     from PIL import Image; s = studio(); 
@@ -230,7 +248,12 @@ end)() local N={} for n in F.cast do table.insert(N,n) end local function z(n) r
 F.places={reihe={function() BF.part(V(400,1,400),CF(0,-.5,0),C(120,130,148)) BF.part(V(400,120,1),CF(0,50,-26),C(188,206,226)) return {m=BF.at(0,0,0)} end,light="day"}} F.shots=S F.format="16:9" F.sounds=nil F.music={{0,"none"}} return F"""
 def cast():
     """everybody of scene.lua side by side, front and back"""
-    global NURCAST; from PIL import Image, ImageDraw, ImageFont; NURCAST = True; F = load(); B = [snap(F, S["a"] + .1, 1).resize((1280, 720), Image.LANCZOS).crop((0, 60, 1280, 660)) for S in F["shots"]]; o = Image.new("RGB", (1280, 600 * len(B))); [o.paste(b, (0, 600 * i)) for i, b in enumerate(B)]; f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 30); d = ImageDraw.Draw(o)
+    global NURCAST; from PIL import Image, ImageDraw, ImageFont
+    if blend.here():
+        F, B = pics("cast"); f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 26); o = Image.new("RGB", (1280, 600 * len(B)))
+        for i, (b, _, l) in enumerate(B): o.paste(b.resize((1280, 600), Image.LANCZOS), (0, 600 * i)); ImageDraw.Draw(o).text((16, 600 * i + 10), l, font=f, fill="white", stroke_width=4, stroke_fill="#2b1633")
+        o.save("cast.jpg", quality=90); print("look at", os.path.abspath("cast.jpg"), "  (left to right by name, front and back)"); return
+    NURCAST = True; F = load(); B = [snap(F, S["a"] + .1, 1).resize((1280, 720), Image.LANCZOS).crop((0, 60, 1280, 660)) for S in F["shots"]]; o = Image.new("RGB", (1280, 600 * len(B))); [o.paste(b, (0, 600 * i)) for i, b in enumerate(B)]; f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 30); d = ImageDraw.Draw(o)
     for i, S in enumerate(F["shots"]): d.text((16, 600 * i + 10), "  ".join(sorted(S["who"], key=lambda n: re.sub(r"\d+", lambda m: m[0].zfill(5), n))), font=f, fill="white", stroke_width=4, stroke_fill="#2b1633")
     o.save("cast.jpg", quality=90); print("look at", os.path.abspath("cast.jpg"), "  (left to right by name, front and back). Everyone different, everyone fitting their role?")
 def report(F):
@@ -252,10 +275,14 @@ def linse(F, S, t):
     if S["size"] != "free": return []
     u, _, w = str(studio().lua('local n,w=_G.BF.close2lens() return ("%.3f"):format(n).."|"..tostring(w)')).partition("|"); return [(F["shots"].index(S) + 1, t, float(u), w)] if float(u) > .3 else []
 def sheet():
-    from PIL import Image, ImageDraw, ImageFont; F = load(); report(F); world(F); hoch = F["format"] != "16:9"; f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 20)
+    from PIL import Image, ImageDraw, ImageFont; BL = blend.here()
+    if BL: F, L = pics("sheet", A.rest); report(F)
+    else: F = load(); report(F); world(F)
+    hoch = F["format"] != "16:9"; f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 20)
     ts = [(float(x), "") for x in A.rest] or [(S["a"] + (S["b"] - S["a"]) * u, f"{i + 1}") for i, S in enumerate(F["shots"]) for u in (.06, .5, .94)]; B = []; w, h = (230, 409) if hoch else (420, 236); n = (9 if hoch else 6 if not A.rest else 4)
     if A.rest: n = min(n, len(ts)); w, h = (430, 764) if hoch and len(ts) <= 4 else (w, h)
     alt = None; U = words(json.load(open("plan.json"))); deck = {}; nah = []
+    if BL: B = [(cap(im.resize(size(F)), t, F, U, *size(F)), l + f" {t:.1f}") for im, t, l in L]; ts = []
     for t, l in ts: S = next((S for S in F["shots"] if S["a"] <= t < S["b"]), F["shots"][-1]); im = snap(F, t, .7 if S is not alt else .12); W, H = size(F); B.append((cap(im.convert("RGB").resize((W, H)), t, F, U, W, H), l + f" {t:.1f}")); alt = S; ke = str(studio().lua("return _G.BF.kept()") or ""); ke and print(f"! {t:.1f} s: outside the picture: {ke}"); v = str(studio().lua(f"return _G.BF.covered({t:.4f})") or ""); v not in ("", "None") and deck.setdefault((F["shots"].index(S) + 1, v), t); nah.extend(linse(F, S, t))
     for i, t, u, wer in nah: print(f"! shot {i} ({t:.1f} s): {wer} fills {u:.0%} of the picture right in front of the free camera. Wanted? If not, move from=")
     for (i, v), t in deck.items(): print(f"! shot {i} ({t:.1f} s): something in a hand covers the face of {v}. Lower it: hold={{..., y=-.4}}")
@@ -266,10 +293,10 @@ def sheet():
         N += 1; z = f"sheet{N if N > 1 else ''}.jpg"; o.save(z, quality=88); print("look at", os.path.abspath(z))
 def strip():
     """movement in one picture"""
-    from PIL import Image, ImageDraw, ImageFont; import numpy as np; F = load(); hoch = F["format"] != "16:9"; a = float(A.rest[0]) if A.rest else 0; b = float(A.rest[1]) if len(A.rest) > 1 else F["dur"] - .05; n = 48 if b - a > 1.5 else 24; ts = np.linspace(a, b, n); w, h = (150, 267) if hoch else (300, 169); c = 16 if hoch else 8
+    from PIL import Image, ImageDraw, ImageFont; import numpy as np; BL = blend.here(); F, L = pics("strip", A.rest) if BL else (load(), []); hoch = F["format"] != "16:9"; a = float(A.rest[0]) if A.rest else 0; b = float(A.rest[1]) if len(A.rest) > 1 else F["dur"] - .05; n = 48 if b - a > 1.5 else 24; ts = np.linspace(a, b, n); w, h = (150, 267) if hoch else (300, 169); c = 16 if hoch else 8
     f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 15); o = Image.new("RGB", (c * w, -(-n // c) * h), (20, 20, 24)); d = ImageDraw.Draw(o); alt = None; hell = None; sprung = []; nah = {}; aus = {}; ab = (b - a) / (n - 1)
     for k, t in enumerate(ts):
-        S = next((i for i, S in enumerate(F["shots"]) if S["a"] <= t < S["b"]), len(F["shots"]) - 1); im = snap(F, t, .5 if S != alt else .04).convert("RGB").resize((w - 2, h - 2)); g = float(np.asarray(im.convert("L")).mean()); r = str(studio().lua('return ("%.2f"):format(_G.BF.close2lens()).."|".._G.BF.kept()')).split("|")
+        S = next((i for i, S in enumerate(F["shots"]) if S["a"] <= t < S["b"]), len(F["shots"]) - 1); im = (L[k][0] if BL else snap(F, t, .5 if S != alt else .04).convert("RGB")).resize((w - 2, h - 2)); g = float(np.asarray(im.convert("L")).mean()); r = ["0", ""] if BL else str(studio().lua('return ("%.2f"):format(_G.BF.close2lens()).."|".._G.BF.kept()')).split("|")
         if S == alt and abs(g - hell) > 34: sprung.append(t)
         if float(r[0]) > .15: nah.setdefault(S + 1, []).append(t)
         if r[1]: aus.setdefault((S + 1, r[1]), []).append(t)
@@ -280,8 +307,13 @@ def strip():
     if any(sum(1 for y in sprung if x <= y < x + 1) > 3 for x in sprung): print("! more than 3 light jumps within one second can harm people with photosensitive epilepsy: make them slower or softer")
     for i, L in nah.items(): print(f"! shot {i}: something is right in front of the lens at {Z(L)} s")
     for (i, k), L in aus.items(): print(f"! shot {i}: outside the picture: {k} at {Z(L)} s")
-    sprung or nah or aus or print("no light jumps, nothing in front of the lens")
+    sprung or nah or aus or print("no light jumps" + ("" if BL else ", nothing in front of the lens"))
 def render():
+    if blend.here():
+        neu = bool(A.draft or A.shots or A.all or A.a is not None or A.b is not None); alt = glob.glob("frames/*.jpg")
+        if not neu and alt and os.path.getmtime(alt[0]) < max(os.path.getmtime("scene.py"), os.path.getmtime("plan.json") if os.path.exists("plan.json") else 0): print("! scene or voice changed after some frames were filmed. Old frames are kept; film changed shots with --shots N or everything with --all")
+        def told(F): klang(F); report(F)
+        timed(); os.path.isdir("models") and built(); return blend.run(CFG, "render", dir="draft" if A.draft else "frames", draft=A.draft, neu=neu, shots=[int(x) for x in (A.shots or "").split(",") if x], a=A.a, b=A.b, told=told)
     F = load(); report(F); D = "draft" if A.draft else "frames"; os.makedirs(D, exist_ok=True); sel = [int(x) - 1 for x in (A.shots or "").split(",") if x]; n = round(F["dur"] * FPS); I = [i for i in range(n) if (not sel or any(F["shots"][k]["a"] <= i / FPS + .002 < F["shots"][k]["b"] for k in sel)) and (A.a is None or i / FPS >= A.a) and (A.b is None or i / FPS < A.b)]
     if A.draft: I = [i for i in I if i % 5 == 0]
     neu = bool(A.draft or sel or A.all or A.a is not None or A.b is not None); alt = [i for i in I if os.path.exists(f"frames/{i:05d}.jpg")]
@@ -337,7 +369,7 @@ def cap(im, t, F, U, W, H):
             m = Image.new("L", (W, 260), 0); ImageDraw.Draw(m).text((W / 2, 130), w, font=f, fill=255, anchor="mm", stroke_width=5, stroke_fill=255); sch = m.filter(ImageFilter.GaussianBlur(9)).point(lambda v: min(255, int(v * 1.25))); im.paste((8, 8, 14), (0, y - 125), sch); im.paste((10, 10, 16), (0, y - 130), m); ImageDraw.Draw(im).text((W / 2, y), w, font=f, fill=C.get("color", "white"), anchor="mm"); break
     return im
 def _bild(a):
-    from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance; import numpy as np; i, F, U, W, H = a; t = i / FPS + .002; p = f"{F['dir']}/{F['src'][i]:05d}.jpg"; im = Image.open(p).convert("RGB"); C = F["captions"] if isinstance(F["captions"], dict) else {}; hoch = H > W
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance; import numpy as np; i, F, U, W, H = a; t = i / FPS + .002; p = f"{F['dir']}/{F['src'][i]:05d}.jpg"; im = Image.open(p).convert("RGB"); im = im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS); C = F["captions"] if isinstance(F["captions"], dict) else {}; hoch = H > W
     im = ImageEnhance.Contrast(im.filter(ImageFilter.UnsharpMask(2.0, 60, 2))).enhance(1.03)
     for S in F["shots"][1:]:
         d = t - S["a"]
@@ -355,14 +387,14 @@ def _bild(a):
 def finish():
     F = json.load(open("film.json")); P = json.load(open("plan.json")); n = round(F["dur"] * FPS); D = F["dir"] = "draft" if A.draft else "frames"; da = [i for i in range(n) if os.path.exists(f"{D}/{i:05d}.jpg")]; fehlt = sorted(set(range(n)) - set(da)); F["src"] = list(range(n))
     if da and not A.draft:
-        ti = os.path.getmtime("scene.lua"); al = [i for i in da if os.path.getmtime(f"{D}/{i:05d}.jpg") < ti]
-        if al: print("! older than scene.lua: the pictures of shot " + ", ".join(str(k + 1) for k, S in enumerate(F["shots"]) if any(S["a"] <= i / FPS + .002 < S["b"] for i in al)) + ". Only changed sound, music or captions? Then all is well. Changed the picture of one? Then: render --shots N, and finish again")
+        ti = os.path.getmtime(scene()); al = [i for i in da if os.path.getmtime(f"{D}/{i:05d}.jpg") < ti]
+        if al: print(f"! older than {scene()}: the pictures of shot " + ", ".join(str(k + 1) for k, S in enumerate(F["shots"]) if any(S["a"] <= i / FPS + .002 < S["b"] for i in al)) + ". Only changed sound, music or captions? Then all is well. Changed the picture of one? Then: render --shots N, and finish again")
     if fehlt and A.draft and len(da) >= n // 5 and max(b - a for a, b in zip(da, da[1:] + [n])) <= 6: import bisect; F["src"] = [da[max(0, bisect.bisect_right(da, i) - 1)] for i in range(n)]; print("draft: only", len(da), "of", n, "frames are filmed, the preview stutters"); fehlt = []
     if fehlt: sys.exit(f"{len(fehlt)} frames are missing (first at {fehlt[0] / FPS:.1f} s). Run: bf.py render" + (" --draft" if A.draft else "   (only want a preview? render --draft, finish --draft)"))
     sound(); from multiprocessing import Pool; W, H = size(F); o = os.path.basename(os.getcwd()) + ("_draft" if A.draft else "") + ".mp4"; t0 = time.time()
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", "sound.wav", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", o], stdin=subprocess.PIPE)
     with Pool(max(2, min(4, (os.cpu_count() or 4) - 2))) as q: [p.stdin.write(b) for b in q.imap(_bild, ((i, F, words(P), W, H) for i in range(n)), 4)]
-    p.stdin.close(); p.wait(); print(f"{os.path.abspath(o)}   ({time.time() - t0:.0f} s)"); check(o, F, P)
+    p.stdin.close(); p.wait() and sys.exit("ffmpeg could not write the film, see the message above"); print(f"{os.path.abspath(o)}   (put together in {time.time() - t0:.0f} s)"); check(o, F, P)
 def check(o, F, P):
     i = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", o], capture_output=True, text=True).stdout); v = next(s for s in i["streams"] if s["codec_type"] == "video"); d = float(i["format"]["duration"]); e = subprocess.run(["ffmpeg", "-hide_banner", "-i", o, "-vf", "scale=270:-2,blackdetect=d=0.15:pix_th=0.05,freezedetect=n=0.0006:d=0.6", "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr; I = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", e)[-1]); pk = float(re.findall(r"Peak:\s+(-?[\d.]+) dBFS", e)[-1])
     ok = lambda b: "ok   " if b else "FIX  "; print(ok(abs(d - F["dur"]) < .2), f"length {d:.1f} s, {v['width']}x{v['height']}, {os.path.getsize(o) / 1e6:.1f} MB"); print(ok(abs(I + 14) < 1.2 and pk < -.5), f"loudness {I:.1f} LUFS, peak {pk:.1f} dB"); print(ok("black_start" not in e), "no black pictures"); print(ok("freeze_start" not in e), "nothing stands still" if "freeze_start" not in e else "picture stands still at " + ", ".join(re.findall(r"freeze_start: ([\d.]+)", e)) + " s"); print(ok(not F["warnings"] or not any(S["bad"] for S in F["shots"])), "speakers visible")
@@ -380,24 +412,32 @@ def avatar():
     print(f'{n} = {{ type="{"girl" if g else "boy"}", skin="{r["skin"]}"' + (f', hair="{r["hair"]}"' if r.get("hair") else "") + "".join(f', {k}="{r[k]}"' for k in ("shirt", "pants") if r[k]) + " }")
     if PLUS: os.makedirs("looks", exist_ok=True); json.dump(dict(body="girl6" if g else "boy", skin=r["skin"], face="toongirl_calm" if g else "toon_calm", hair=r.get("hair"), hairColor=None, top=r["shirt"], topColor=None, bottom=r["pants"], bottomColor=None), open(f"looks/{n}.json", "w"), indent=1); print(f'saved: looks/{n}.json, in scene.lua  {n} = {{ look="{n}" }}')
     print("the standard face and block body are put on it" + (" (girl: add --body girl6)" if not g else "") + ("" if not fehlt else ". Not found on this character: " + ", ".join(fehlt) + ". Choose something close"))
+def blendfile():
+    if not blend.here(): sys.exit("blend needs a video made for Blender (scene.py): bf.py new NAME --blender")
+    o = os.path.abspath(os.path.basename(os.getcwd()) + ".blend"); bl("blend", out=o); print(o, "  open it in Blender: Numpad 0 = through the camera, space = play. Cuts are the markers in the timeline")
 def gallery():
+    if blend.here():
+        J = built(); from re import findall; N = sorted({*findall(r'\["(\w+)"\]=', luafile("mesh_index")), *J.get("index", {})}); q = " ".join(A.rest).lower(); return shelf([n for n in N if q in n.lower() and not re.search("Hills|GrassF|ForestFloor|Floor", n)] or sys.exit(f"no model contains '{q}'. Build it yourself: bf.py model"), "gallery" + ("_" + re.sub(r"\W+", "_", q) if q else "") + ".jpg")
     boot(); s = studio(); q = " ".join(A.rest).lower(); models(s); N = json.loads(s.lua('local n={} for k in _G.BF.INDEX do table.insert(n,k) end table.sort(n) return game:GetService("HttpService"):JSONEncode(n)')); N = [n for n in N if q in n.lower() and not re.search("Hills|GrassF|ForestFloor|Floor", n)]
     if not N: sys.exit(f"no model contains '{q}'. Build it yourself: bf.py model")
     shelf(N, "gallery" + ("_" + re.sub(r"\W+", "_", q) if q else "") + ".jpg")
 def shelf(N, g):
     """every model in its own tile, as big as it fits, with its size in studs (a person is 5 high)"""
-    from PIL import Image, ImageDraw, ImageFont; s = studio(); s.lua('''local BF=_G.BF BF.stage:ClearAllChildren() BF.place=nil local f=Instance.new("Folder") f.Parent=BF.stage BF.built={g={f=f,lamps={},glow={},fill={},spots={},key="g"}} BF.go("g") BF.light("day") local L=game:GetService("Lighting") L.GeographicLatitude=62 L.ClockTime=13.5 BF._lit=nil BF.here=f BF.dof.Enabled=false BF.part(BF.V(2000,1,2000),BF.CF(0,-.5,0),BF.C(150,170,140)) return 1''')
+    from PIL import Image, ImageDraw, ImageFont
+    if blend.here(): import tempfile; T = tempfile.mkdtemp(prefix="blockfilm_"); G = blend.run(CFG, "shelf", names=N, dir=T)["sizes"]
+    else: s = studio(); s.lua('''local BF=_G.BF BF.stage:ClearAllChildren() BF.place=nil local f=Instance.new("Folder") f.Parent=BF.stage BF.built={g={f=f,lamps={},glow={},fill={},spots={},key="g"}} BF.go("g") BF.light("day") local L=game:GetService("Lighting") L.GeographicLatitude=62 L.ClockTime=13.5 BF._lit=nil BF.here=f BF.dof.Enabled=false BF.part(BF.V(2000,1,2000),BF.CF(0,-.5,0),BF.C(150,170,140)) return 1''')
     n = min(6, max(len(N), 2)) if len(N) < 25 else 9; w, h = 1800 // n, 1800 // n + 24; f = ImageFont.truetype(os.path.join(ROOT, "assets", "font", "Nunito.ttf"), 20 if n < 7 else 15); o = Image.new("RGB", (n * w, -(-len(N) // n) * h), "#1b1b24"); d = ImageDraw.Draw(o)
     for i, k in enumerate(N):
-        r = s.lua('''local BF=_G.BF if _G.BF_TILE then _G.BF_TILE:Destroy() end local m=BF.put("%s",BF.CF(0,0,0),{}) _G.BF_TILE=m local a,b=Vector3.one*1e9,Vector3.one*-1e9 for _,p in m:GetDescendants() do if p:IsA("BasePart") then local e=p.Size/2 a=a:Min(p.Position-e) b=b:Max(p.Position+e) end end local g=b-a local mi=(a+b)/2 m:PivotTo(BF.CF(-mi.X,(g.Y<.5 and .12 or 0)-a.Y,-mi.Z)) mi=BF.V(0,g.Y/2,0) local c=workspace.CurrentCamera c.CameraType=Enum.CameraType.Scriptable c.FieldOfView=24 local di=math.max(g.Y,(g.X^2+g.Z^2)^.5,.3)*2.9 BF.camcf=CFrame.lookAt(mi+BF.V(-.45,.36,.82).Unit*di,mi) c.CFrame=BF.camcf task.wait(%s) return ("%%.1f x %%.1f x %%.1f"):format(g.X,g.Y,g.Z)''' % (k, "1.2" if not i else ".25"))
-        im = s.shot().convert("RGB"); W, H = im.size; q = min(W, H); im = im.crop(((W - q) // 2, (H - q) // 2, (W + q) // 2, (H + q) // 2)).resize((w - 3, w - 3), Image.LANCZOS); o.paste(im, (i % n * w, i // n * h)); d.text((i % n * w + 5, i // n * h + w - 3), k, font=f, fill="white"); d.text((i % n * w + 5, i // n * h + 2), str(r), font=f, fill="white", stroke_width=2, stroke_fill="#1b1b24")
-    s.lua("if _G.BF_TILE then _G.BF_TILE:Destroy() _G.BF_TILE=nil end _G.BF.here=nil return 1"); o.save(g, quality=90); print("look at", os.path.abspath(g), "  (size in studs: wide x high x deep, a person is 5 high)")
+        if blend.here(): r = G[i]; im = Image.open(f"{T}/{i:05d}.jpg").convert("RGB")
+        else: r = s.lua('''local BF=_G.BF if _G.BF_TILE then _G.BF_TILE:Destroy() end local m=BF.put("%s",BF.CF(0,0,0),{}) _G.BF_TILE=m local a,b=Vector3.one*1e9,Vector3.one*-1e9 for _,p in m:GetDescendants() do if p:IsA("BasePart") then local e=p.Size/2 a=a:Min(p.Position-e) b=b:Max(p.Position+e) end end local g=b-a local mi=(a+b)/2 m:PivotTo(BF.CF(-mi.X,(g.Y<.5 and .12 or 0)-a.Y,-mi.Z)) mi=BF.V(0,g.Y/2,0) local c=workspace.CurrentCamera c.CameraType=Enum.CameraType.Scriptable c.FieldOfView=24 local di=math.max(g.Y,(g.X^2+g.Z^2)^.5,.3)*2.9 BF.camcf=CFrame.lookAt(mi+BF.V(-.45,.36,.82).Unit*di,mi) c.CFrame=BF.camcf task.wait(%s) return ("%%.1f x %%.1f x %%.1f"):format(g.X,g.Y,g.Z)''' % (k, "1.2" if not i else ".25")); im = s.shot().convert("RGB")
+        W, H = im.size; q = min(W, H); im = im.crop(((W - q) // 2, (H - q) // 2, (W + q) // 2, (H + q) // 2)).resize((w - 3, w - 3), Image.LANCZOS); o.paste(im, (i % n * w, i // n * h)); d.text((i % n * w + 5, i // n * h + w - 3), k, font=f, fill="white"); d.text((i % n * w + 5, i // n * h + 2), str(r), font=f, fill="white", stroke_width=2, stroke_fill="#1b1b24")
+    shutil.rmtree(T, ignore_errors=True) if blend.here() else s.lua("if _G.BF_TILE then _G.BF_TILE:Destroy() _G.BF_TILE=nil end _G.BF.here=nil return 1"); o.save(g, quality=90); print("look at", os.path.abspath(g), "  (size in studs: wide x high x deep, a person is 5 high)")
 def main():
-    global A; p = argparse.ArgumentParser(usage=(__doc__ + (PLUS.HELP if PLUS else "")).replace("%", "%%")); p.add_argument("cmd"); p.add_argument("rest", nargs="*"); p.add_argument("--dir"); p.add_argument("--studio"); p.add_argument("--shots"); p.add_argument("--from", dest="a", type=float); p.add_argument("--to", dest="b", type=float); p.add_argument("--all", action="store_true"); p.add_argument("--chaos", type=float, help=argparse.SUPPRESS); p.add_argument("--style", help=argparse.SUPPRESS); p.add_argument("--hair", help=argparse.SUPPRESS); p.add_argument("--body", help=argparse.SUPPRESS); p.add_argument("--objects", action="store_true", help=argparse.SUPPRESS); p.add_argument("--seed", type=int, help=argparse.SUPPRESS); p.add_argument("--pick", type=int, help=argparse.SUPPRESS); p.add_argument("--draft", action="store_true"); p.add_argument("--voice", action="store_true"); p.add_argument("--voice-python", dest="voice_python"); p.add_argument("--model-dir", dest="model_dir"); A = p.parse_args()
+    global A; p = argparse.ArgumentParser(usage=(__doc__ + (PLUS.HELP if PLUS else "")).replace("%", "%%")); p.add_argument("cmd", nargs="?", default="help"); p.add_argument("rest", nargs="*"); p.add_argument("--dir"); p.add_argument("--studio"); p.add_argument("--shots"); p.add_argument("--from", dest="a", type=float); p.add_argument("--to", dest="b", type=float); p.add_argument("--all", action="store_true"); p.add_argument("--chaos", type=float, help=argparse.SUPPRESS); p.add_argument("--style", help=argparse.SUPPRESS); p.add_argument("--hair", help=argparse.SUPPRESS); p.add_argument("--body", help=argparse.SUPPRESS); p.add_argument("--objects", action="store_true", help=argparse.SUPPRESS); p.add_argument("--seed", type=int, help=argparse.SUPPRESS); p.add_argument("--pick", type=int, help=argparse.SUPPRESS); p.add_argument("--draft", action="store_true"); p.add_argument("--voice", action="store_true"); p.add_argument("--install", action="store_true"); p.add_argument("--engine"); p.add_argument("--blender", action="store_true"); p.add_argument("--voice-python", dest="voice_python"); p.add_argument("--model-dir", dest="model_dir"); A = p.parse_args()
     if A.dir: os.chdir(A.dir)
     c = A.cmd
-    if c in ("voice", "sheet", "render", "finish", "sound", "world", "strip", "cast") and not os.path.exists("story.txt"): sys.exit("This is not a video folder (no story.txt). Use --dir FOLDER or: bf.py new NAME")
-    if c == "outfit": from outfit import make; os.makedirs("art", exist_ok=True); make(f"art/{A.rest[0]}.png", *A.rest[1:]); print(f'use it in scene.lua:  shirt="rbxasset://blockfilm/art/{A.rest[0]}.png"')
+    if c in ("voice", "sheet", "render", "finish", "sound", "world", "strip", "cast", "blend") and not os.path.exists("story.txt"): sys.exit("This is not a video folder (no story.txt). Use --dir FOLDER or: bf.py new NAME")
+    if c == "outfit": from outfit import make; os.makedirs("art", exist_ok=True); make(f"art/{A.rest[0]}.png", *A.rest[1:]); print(f'use it in scene.py:  shirt="{A.rest[0]}"' if blend.here() else f'use it in scene.lua:  shirt="rbxasset://blockfilm/art/{A.rest[0]}.png"')
     elif c == "lua": x = A.rest[0]; print(studio().lua("local BF=_G.BF local V,CF,C,A=BF.V,BF.CF,BF.C,BF.A " + (open(x, encoding="utf8").read() if os.path.exists(x) else x)))
     elif c == "close": boot() if studio().lua("return _G.BF and 1 or 0") in ("0", 0) else 0; print(studio().lua("return _G.BF.close()"))
     elif PLUS and c in PLUS.COMMANDS: PLUS.run(c, A, ROOT)
@@ -407,5 +447,6 @@ def main():
     elif c == "avatar": avatar()
     elif c in ("setup", "new", "voice", "sheet", "render", "finish", "sound", "gallery", "model", "strip", "cast"): globals()[c]()
     elif c == "world": world_look()
+    elif c == "blend": blendfile()
     else: print(__doc__ + (PLUS.HELP if PLUS else ""))
 if __name__ == "__main__": main()
