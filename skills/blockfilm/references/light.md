@@ -1,5 +1,7 @@
 # Light and colour
 
+**Filming in Blender?** Read this for the ideas and the order of work. The functions written as `BF.x` / Lua and the light table are for Studio; what there is in Blender stands in `blender.md`.
+
 Light decides more about quality than the models. **Light first, then details.**
 
 ## Moods

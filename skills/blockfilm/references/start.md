@@ -2,7 +2,7 @@
 
 **After the user's prompt, before you build.** They wrote what happens; now find out how it shall look and feel. Short, in their language, **at most four questions in ONE message**,
 with buttons if you have a question tool, every one with 2-4 concrete choices and "you decide". Leave out what the prompt, `BF me` or `taste.md` already answers.
-Never ask about technique. If they answer nothing, or only "just do it": take the standard in the last column and start. Do not ask a second time. **"You decide everything" / "surprise me" = no questions and no waiting for a yes:** tell them story and showpiece in two sentences and go on; they see the draft.
+Before the very first video run `BF setup` yourself and settle what is missing (SKILL.md, "Once per computer"). Never ask about technique; Studio or Blender only if both are there and the wish leaves it open: then decide, and mention in half a sentence that the other one is possible too. If they answer nothing, or only "just do it": take the standard in the last column and start. Do not ask a second time. **"You decide everything" / "surprise me" = no questions and no waiting for a yes:** tell them story and showpiece in two sentences and go on; they see the draft.
 
 | ask | choices (examples, fit them to THEIR story) | no answer |
 |---|---|---|

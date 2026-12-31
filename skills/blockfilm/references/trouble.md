@@ -1,7 +1,12 @@
 # Trouble
 
+In Blender most words are the same (`frm=` instead of `from=`); special cases: end of `blender.md`.
+
 | what you see | what to do |
 |---|---|
+| something is not installed | `BF setup` shows it, ask the user once, then `BF setup --install` |
+| installer needs a click or a password | tell the user what the window asks for; wait; `BF setup` again |
+| Blender not found though it is there | `BLENDER` = path of the program as environment variable, or `"blender": "path"` in `~/.blockfilm/config.json` |
 | "No open place found" | open a place in Studio; Assistant window > ... > MCP Servers > Studio as MCP server on |
 | "Several places are open" | `--studio NAME` on every command |
 | setup says models do not load | Studio was updated or a second version runs: run `BF setup` again, it copies the files into the Studio that is running |

@@ -1,5 +1,7 @@
 # Worlds
 
+**Filming in Blender?** Read this for the ideas and the order of work. The functions written as `BF.x` / Lua and the light table are for Studio; what there is in Blender stands in `blender.md`.
+
 **There are no ready places, on purpose.** Every world is built for its story, with the tools below. That is why no two videos look alike.
 A place is a function in scene.lua. x runs to the right, z towards the default camera, a person is 5.2 high.
 

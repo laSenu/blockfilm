@@ -1,5 +1,7 @@
 # Showpieces: the moment nobody expects
 
+**Filming in Blender?** Read this for the ideas and the order of work. The functions written as `BF.x` / Lua and the light table are for Studio; what there is in Blender stands in `blender.md`.
+
 **Every video gets at least one, also when the user asked for something simple.** It is the moment where a viewer thinks "wait, how did
 they do that?" and watches again: a tiny hero riding something gigantic, a house that stands up, a flight through a keyhole into another
 world, a city folding shut. The user never has to ask for it. It is what you add as a director.
