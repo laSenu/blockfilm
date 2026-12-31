@@ -7,7 +7,7 @@
     {
       "name": "blockfilm",
       "source": "./",
-      "description": "Make finished, narrated Roblox videos with Claude and Roblox Studio"
+      "description": "Make finished, narrated Roblox videos with Claude, in Roblox Studio or Blender"
     }
   ]
 }
