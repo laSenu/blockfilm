@@ -60,4 +60,14 @@ and a measurement of every finished video, plus a wardrobe with 100+ hairstyles 
 Code, models, faces, skies and sounds: MIT, use them in any video, also paid ones. Font Nunito: SIL Open Font License.
 Hair and layered clothes are loaded live from the Roblox catalog and belong to their creators.
 
+## Disclaimer
+BlockFilm is a tool, not a promise. It helps Claude make Roblox animations, but every result is different. What you get depends on your story, your prompts, your feedback, your Claude version and plan, and your computer.
+
+- No guaranteed results. I do not promise perfect videos, views, viral hits, subscribers or income. My videos and screenshots are examples, not a guarantee.
+- AI makes mistakes. Check what Claude does before you allow it, back up your projects, and look at every video before you publish it.
+- You are responsible for what you make and publish, and for following the rules of Roblox, YouTube, TikTok, Anthropic and any other service you use.
+- Other services can change. If Claude, Roblox Studio or Blender change something, parts of BlockFilm may stop working. I cannot promise updates or support.
+- Provided "as is", without warranty. As far as the law allows, I am not liable for damage, lost data, lost income, or problems with your accounts that come from using BlockFilm.
+- Your legal rights stay. Nothing here limits rights you have by law, for example as a consumer, or liability that cannot be excluded by law.
+
 BlockFilm is an independent project. It is not affiliated with, endorsed or sponsored by Roblox Corporation or Anthropic.
